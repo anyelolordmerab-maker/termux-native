@@ -74,9 +74,10 @@ class OwnRepoTests(unittest.TestCase):
 
     def test_shell_and_python_syntax(self):
         for rel in ["install.sh", "scripts/build.sh", "scripts/install-approved.sh",
-                    "runtime/self-update.sh", ".github/ci/bionic-build.sh"]:
+                    "runtime/self-update.sh", ".github/ci/bionic-build.sh",
+                    ".github/ci/functional_check.sh"]:
             subprocess_run(["bash", "-n", str(ROOT / rel)])
-        for rel in [".github/release_notes.py"]:
+        for rel in [".github/release_notes.py", ".github/ci/mock_anthropic.py"]:
             compile((ROOT / rel).read_text(), rel, "exec")
 
     def test_license_and_attribution(self):

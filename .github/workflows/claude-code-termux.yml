@@ -101,6 +101,33 @@ jobs:
             -w /data/data/com.termux/files/home/claude-code-termux \
             "$TERMUX_DOCKER_IMAGE" \
             bash .github/ci/bionic-build.sh "$CLAUDE_VERSION" "$TERMUX_DOCKER_IMAGE"
+      - name: Functional validation + package (NO public release)
+        run: |
+          set -euo pipefail
+          sudo chmod -R a+rwX "$GITHUB_WORKSPACE"
+          docker run --rm --privileged \
+            -v "$GITHUB_WORKSPACE/claude-code-termux:/data/data/com.termux/files/home/claude-code-termux" \
+            -w /data/data/com.termux/files/home/claude-code-termux \
+            "$TERMUX_DOCKER_IMAGE" \
+            bash -c '
+              set -euo pipefail
+              bash .github/ci/functional_check.sh dist/claude
+              mkdir -p out
+              tar --zstd -cf out/claude-code-termux-2.1.332-aarch64.tar.zst -C dist claude
+              ( cd out && sha256sum claude-code-termux-2.1.332-aarch64.tar.zst > claude-code-termux-2.1.332-aarch64.tar.zst.sha256 )
+              ( cd out && sha256sum -c claude-code-termux-2.1.332-aarch64.tar.zst.sha256 )
+              ls -lh out/
+            '
+      - name: Upload packaged binary (Actions artifact only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-code-termux-bin
+          path: |
+            claude-code-termux/out/claude-code-termux-2.1.332-aarch64.tar.zst
+            claude-code-termux/out/claude-code-termux-2.1.332-aarch64.tar.zst.sha256
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Verify manifest and exact hash
         env:
           EXPECTED_VERSION: ${{ needs.resolve.outputs.version }}
