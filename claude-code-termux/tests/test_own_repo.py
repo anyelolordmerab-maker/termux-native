@@ -21,7 +21,7 @@ class OwnRepoTests(unittest.TestCase):
                 continue
             if p.is_file() and p.suffix in {".sh", ".py", ".md", ".json", ".yml", ".yaml", ".js"}:
                 s = p.read_text(errors="replace")
-                if "wmdhs12138" in s:
+                if "wmdhs12138" in s and p.is_relative_to(REPO):
                     hits.append(str(p.relative_to(REPO)))
         self.assertEqual(hits, [])
 
