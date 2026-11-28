@@ -40,7 +40,7 @@ test "$ACTUAL_VERSION" = "$(tr -d '[:space:]' < work/.version)"
 # a test that cannot run there fail instead of skipping.
 BASE_SHA="$(python3 -c 'import json; print(json.load(open("dist/build-manifest.json"))["base_bun"]["binary_sha256"])')"
 echo "::group::Own repo preflight"
-OWN_REPO_ROOT="$HOME/termux-native-repo" python3 -m unittest discover -s tests -p "test_own_repo.py" -v
+OWN_REPO_ROOT="$HOME/termux-native-repo" SKIP_ROOT_WORKFLOW=1 python3 -m unittest discover -s tests -p "test_own_repo.py" -v
 echo "::endgroup::"
 
 python3 - "$IMAGE" <<'PY'

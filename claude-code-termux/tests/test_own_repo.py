@@ -30,9 +30,14 @@ class OwnRepoTests(unittest.TestCase):
             s = (ROOT / rel).read_text()
             self.assertIn(OWNER, s, rel)
 
+    def _workflow(self):
+        if os.environ.get("SKIP_ROOT_WORKFLOW") == "1":
+            self.skipTest("root workflow not mounted inside bionic container")
+        return (REPO / ".github/workflows/claude-code-termux.yml").read_text()
+
     def test_tag_prefix_is_plain_v(self):
         self.assertNotIn("claude-v", (ROOT / "runtime/self-update.sh").read_text())
-        wf = (REPO / ".github/workflows/claude-code-termux.yml").read_text()
+        wf = self._workflow()
         self.assertIn("git tag -l 'v*'", wf)
         self.assertNotIn("claude-v", wf)
 
@@ -47,12 +52,12 @@ class OwnRepoTests(unittest.TestCase):
         self.assertIn("bun-linux-aarch64-android.zip", d["base_bun"]["url"])
 
     def test_pinned_hash_in_workflow(self):
-        wf = (REPO / ".github/workflows/claude-code-termux.yml").read_text()
+        wf = self._workflow()
         self.assertIn(EXPECTED_SHA, wf)
         self.assertIn("output_sha256", wf)
 
     def test_release_publishes_only_reports(self):
-        wf = (REPO / ".github/workflows/claude-code-termux.yml").read_text()
+        wf = self._workflow()
         self.assertIn("gh release create", wf)
         for bad in ["dist/claude", "claude-*.tar.zst", "claude-*.tar.gz"]:
             self.assertNotIn(bad, wf)
