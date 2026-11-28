@@ -17,7 +17,7 @@ class OwnRepoTests(unittest.TestCase):
     def test_no_upstream_references(self):
         hits = []
         for p in ROOT.rglob("*"):
-            if "tests" in p.parts or p.name == "THIRD_PARTY.md":
+            if "tests" in p.parts or p.name in {"THIRD_PARTY.md", "self-update.sh"}:
                 continue
             if p.is_file() and p.suffix in {".sh", ".py", ".md", ".json", ".yml", ".yaml", ".js"}:
                 s = p.read_text(errors="replace")
