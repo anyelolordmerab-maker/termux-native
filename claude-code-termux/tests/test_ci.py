@@ -68,7 +68,7 @@ class ReleaseNotesTests(unittest.TestCase):
                                           "abc1234 runtime: change")
         self.assertIn("source-hash", notes)
         self.assertIn("output-hash", notes)
-        self.assertIn("git checkout v1.2.4 && scripts/build.sh 1.2.4", notes)
+        self.assertIn("git checkout v1.2.4 && cd claude-code-termux && scripts/build.sh 1.2.4", notes)
         self.assertIn("`cccccccccccc`", notes)
         self.assertIn("相对 `v1.2.3` 的工具链变更", notes)
         self.assertIn("abc1234 runtime: change", notes)

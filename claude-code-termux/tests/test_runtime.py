@@ -320,12 +320,12 @@ class SelfUpdateTests(unittest.TestCase):
         self.assertIn('claude-code-termux/releases/latest', source)
         self.assertIn('releases/download/$release_tag/build-manifest.json', source)
         self.assertIn('tag_ref="refs/tags/$release_tag"', source)
-        self.assertIn('git ls-remote --tags https://github.com/wmdhs12138/claude-code-termux.git', source)
+        self.assertIn('git ls-remote --tags https://github.com/anyelolordmerab-maker/termux-native.git', source)
         # Releases carry their own toolchain; there are no toolchain tags to follow.
         self.assertNotIn('toolchain-v', source)
         self.assertNotIn('refs/heads/main', source)
         self.assertNotIn('claude-code-releases/latest', source)
-        self.assertNotIn('api.github.com/repos/wmdhs12138/claude-code-termux/commits/main', source)
+        self.assertNotIn('api.github.com/repos/anyelolordmerab-maker/termux-native/commits/main', source)
         self.assertIn('commands=(bash curl git python3', INSTALL.read_text())
 
     def test_embeds_atomic_self_update(self):
@@ -398,7 +398,7 @@ class SelfUpdateTests(unittest.TestCase):
                            check=True)
         fake_bin = tmp / "bin"
         fake_bin.mkdir()
-        release = f"https://github.com/wmdhs12138/claude-code-termux/releases/tag/{release_tag}"
+        release = f"https://github.com/anyelolordmerab-maker/termux-native/releases/tag/{release_tag}"
         (fake_bin / "curl").write_text(f"""#!{SH}
 case "$*" in
   *url_effective*) printf %s "{release}" ;;
