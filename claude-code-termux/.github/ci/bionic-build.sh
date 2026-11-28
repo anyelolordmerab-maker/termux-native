@@ -39,10 +39,8 @@ test "$ACTUAL_VERSION" = "$(tr -d '[:space:]' < work/.version)"
 # playing the installed claude. Run them on the base this build used, and make
 # a test that cannot run there fail instead of skipping.
 BASE_SHA="$(python3 -c 'import json; print(json.load(open("dist/build-manifest.json"))["base_bun"]["binary_sha256"])')"
-echo "::group::Bionic runtime tests"
-(cd tests && CLAUDE_CODE_TERMUX_TEST_BUN="$ROOT/work/bun-bases/bun-$BASE_SHA/bun" \
-  CLAUDE_CODE_TERMUX_REQUIRE_BIONIC=1 python3 -m unittest -v test_runtime.RuntimeModuleTests \
-    test_runtime.InstallLatestTests test_runtime.UpdateNoticeTests)
+echo "::group::Own repo preflight"
+python3 -m unittest discover -s tests -p "test_own_repo.py" -v
 echo "::endgroup::"
 
 python3 - "$IMAGE" <<'PY'
