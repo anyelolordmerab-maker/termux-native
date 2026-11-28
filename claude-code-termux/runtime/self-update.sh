@@ -153,8 +153,8 @@ run_cache_cleanup() {
 # Releases are vX.Y.Z, or vX.Y.Z-rN when the same Claude version was re-cut
 # with a changed toolchain. Each tag points at the commit CI built it from.
 release_url="$(curl -fsSIL --max-time 30 -o /dev/null -w '%{url_effective}' \
-  https://github.com/anyelolordmerab-maker/termux-native/releases/latest)"
-if [[ "$release_url" =~ ^https://github\.com/anyelolordmerab-maker/termux-native/releases/tag/(v([0-9]+\.[0-9]+\.[0-9]+)(-r[1-9][0-9]*)?)$ ]]; then
+  https://github.com/wmdhs12138/claude-code-termux/releases/latest)"
+if [[ "$release_url" =~ ^https://github\.com/wmdhs12138/claude-code-termux/releases/tag/(v([0-9]+\.[0-9]+\.[0-9]+)(-r[1-9][0-9]*)?)$ ]]; then
   release_tag="${BASH_REMATCH[1]}"
   latest="${BASH_REMATCH[2]}"
 else
@@ -197,7 +197,7 @@ print(" ".join(values))
 }
 
 approved_hashes="$(curl -fsSL --max-time 30 \
-  "https://github.com/anyelolordmerab-maker/termux-native/releases/download/$release_tag/build-manifest.json" \
+  "https://github.com/wmdhs12138/claude-code-termux/releases/download/$release_tag/build-manifest.json" \
   | manifest_hashes 1)"
 approved_output_sha="$(printf '%s\n' "$approved_hashes" | awk '{print $4}')"
 current="$("$target" --version | awk '{print $1}')"
@@ -298,7 +298,7 @@ cleanup_update() {
 trap cleanup_update EXIT
 source_dir="$stage/source"
 tag_ref="refs/tags/$release_tag"
-commit="$(git ls-remote --tags https://github.com/anyelolordmerab-maker/termux-native.git \
+commit="$(git ls-remote --tags https://github.com/wmdhs12138/claude-code-termux.git \
   "$tag_ref" "$tag_ref^{}" 2>>"$log" | awk -v tag="$tag_ref" \
   '$2 == tag {commit = $1} $2 == tag "^{}" {commit = $1} END {print commit}')"
 if ! [[ "$commit" =~ ^[0-9a-f]{40}$ ]]; then
@@ -306,10 +306,10 @@ if ! [[ "$commit" =~ ^[0-9a-f]{40}$ ]]; then
 fi
 echo "release $release_tag, toolchain $commit" >>"$log"
 curl -fsSL --retry 3 --retry-all-errors \
-  "https://github.com/anyelolordmerab-maker/termux-native/archive/$commit.tar.gz" \
+  "https://github.com/wmdhs12138/claude-code-termux/archive/$commit.tar.gz" \
   -o "$stage/toolchain.tar.gz" 2>>"$log" || fail "could not download the toolchain"
 mkdir "$source_dir"
-tar -xzf "$stage/toolchain.tar.gz" -C "$source_dir" --strip-components=2 2>>"$log" \
+tar -xzf "$stage/toolchain.tar.gz" -C "$source_dir" --strip-components=1 2>>"$log" \
   || fail "could not unpack the toolchain"
 
 # fd 3 is the terminal: the build puts download bars and its status line there

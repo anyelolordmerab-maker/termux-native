@@ -42,9 +42,8 @@ class OwnRepoTests(unittest.TestCase):
         self.assertNotIn("claude-v", wf)
 
     def test_archive_layout_is_two_levels(self):
-        for rel in ["runtime/self-update.sh", "scripts/install-approved.sh"]:
-            s = (ROOT / rel).read_text()
-            self.assertIn("--strip-components=2", s, rel)
+        s = (ROOT / "scripts/install-approved.sh").read_text()
+        self.assertIn("--strip-components=2", s)
 
     def test_versions_pinned(self):
         d = json.loads((ROOT / "versions.json").read_text())
