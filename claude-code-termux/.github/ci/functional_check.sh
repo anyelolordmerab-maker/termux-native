@@ -2,7 +2,7 @@
 # Validación funcional nativa del binario ya compilado, dentro de Termux bionic.
 set -euo pipefail
 BIN="${1:-dist/claude}"
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 [ -x "$BIN" ] || { echo "missing $BIN" >&2; exit 1; }
 cp "$BIN" "$ROOT/work/claude-functional" 2>/dev/null || true
 BIN="$ROOT/work/claude-functional"
