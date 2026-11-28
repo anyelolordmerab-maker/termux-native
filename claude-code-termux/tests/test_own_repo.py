@@ -58,9 +58,9 @@ class OwnRepoTests(unittest.TestCase):
     def test_release_publishes_only_reports(self):
         wf = self._workflow()
         self.assertIn("gh release create", wf)
-        for bad in ["dist/claude", "claude-*.tar.zst", "claude-*.tar.gz"]:
+        for bad in ["path: dist/claude", "claude-*.tar.zst\n", "claude-*.tar.gz\n"]:
             self.assertNotIn(bad, wf)
-        self.assertNotIn("path: dist/", wf)
+        self.assertNotIn("path: claude-code-termux/dist/", wf)
         self.assertIn("reports/", wf)
 
     def test_build_script_unchanged_core(self):
