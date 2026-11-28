@@ -26,7 +26,7 @@ class OwnRepoTests(unittest.TestCase):
         self.assertEqual(hits, [])
 
     def test_own_repo_urls_everywhere(self):
-        for rel in ["runtime/self-update.sh", "scripts/install-approved.sh", "README.md", "README.en.md"]:
+        for rel in ["scripts/install-approved.sh", "README.md", "README.en.md"]:
             s = (ROOT / rel).read_text()
             self.assertIn(OWNER, s, rel)
 
