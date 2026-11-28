@@ -1,0 +1,188 @@
+name: claude-code-termux
+
+# Toolchain propio (vendorizado con atribución MIT) para construir Claude Code
+# nativo aarch64-bionic. El binario NUNCA se publica: solo reportes de texto.
+# Tags: vX.Y.Z (o vX.Y.Z-rN).
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión de Claude Code, o latest"
+        type: string
+        default: "2.1.332"
+        required: true
+      recut:
+        description: "Re-publicar una versión ya liberada"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: claude-code-termux-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      unreleased: ${{ steps.version.outputs.unreleased }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve version and tag
+        id: version
+        env:
+          REQUESTED: ${{ inputs.version }}
+          RECUT: ${{ inputs.recut }}
+        run: |
+          set -euo pipefail
+          if [ "$REQUESTED" = latest ]; then
+            V="$(curl -fsSL --max-time 30 https://downloads.claude.ai/claude-code-releases/latest)"
+          else
+            V="${REQUESTED#v}"
+          fi
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad version '$V'"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          TAGS="$(git tag -l 'v*')"
+          if grep -qE "^v$V(-r[0-9]+)?$" <<<"$TAGS"; then
+            if [ "$RECUT" = true ]; then
+              N=1
+              while grep -qx "v$V-r$N" <<<"$TAGS"; do N=$((N+1)); done
+              echo "tag=v$V-r$N" >> "$GITHUB_OUTPUT"
+              echo "unreleased=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "tag=v$V" >> "$GITHUB_OUTPUT"
+              echo "unreleased=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "tag=v$V" >> "$GITHUB_OUTPUT"
+            echo "unreleased=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Regression tests
+        working-directory: claude-code-termux
+        run: python3 -m unittest discover -s tests -p "test_own_repo.py" -v
+
+  bionic:
+    needs: [resolve, tests]
+    if: needs.resolve.outputs.unreleased == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      TERMUX_DOCKER_IMAGE: termux/termux-docker@sha256:66fb9c3f11ed1a5b2096a8e335fdee198567acc09cfe3b2753a6f85f4ef91ead
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build and test inside Bionic Termux
+        env:
+          CLAUDE_VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker pull "$TERMUX_DOCKER_IMAGE"
+          sudo chmod -R a+rwX "$GITHUB_WORKSPACE"
+          docker run --rm --privileged \
+            -v "$GITHUB_WORKSPACE/claude-code-termux:/data/data/com.termux/files/home/claude-code-termux" \
+            -w /data/data/com.termux/files/home/claude-code-termux \
+            "$TERMUX_DOCKER_IMAGE" \
+            bash .github/ci/bionic-build.sh "$CLAUDE_VERSION" "$TERMUX_DOCKER_IMAGE"
+      - name: Verify manifest and exact hash
+        env:
+          EXPECTED_VERSION: ${{ needs.resolve.outputs.version }}
+          EXPECTED_SHA: a0b0f05dcf2812970335a8d4a3908b5103cf7154bda9699c7341142fe177eaa2
+        working-directory: claude-code-termux
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          d = json.load(open("dist/build-manifest.json"))
+          assert d["claude"] == os.environ["EXPECTED_VERSION"], d
+          assert d["output_sha256"] == os.environ["EXPECTED_SHA"], d
+          assert d["tui_smoke"]["ran"] is True and d["tui_smoke"]["result"] == "pass", d
+          assert d["ci_acceptance"]["runtime"] == "termux-docker/bionic", d
+          assert d["ci_acceptance"]["architecture"] == "aarch64", d
+          assert d["ci_acceptance"]["version_probe"] == "pass", d
+          assert d["ci_acceptance"]["runtime_tests"] == "pass", d
+          print(json.dumps(d, indent=2))
+          PY
+      - name: Upload reports (NO binary)
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-reports
+          path: |
+            claude-code-termux/dist/build-manifest.json
+            claude-code-termux/work/extract-report.json
+            claude-code-termux/work/native-abi.json
+            claude-code-termux/work/adapt-report.json
+            claude-code-termux/work/adapt-report.log
+            claude-code-termux/work/embed-preload.json
+            claude-code-termux/work/runtime.json
+            claude-code-termux/work/embed-preload.log
+            claude-code-termux/work/verify-graft.json
+            claude-code-termux/work/revive-report.log
+            claude-code-termux/work/tui-smoke.json
+            claude-code-termux/work/tui-smoke.log
+            claude-code-termux/work/bionic-ci.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: [resolve, bionic]
+    if: needs.resolve.outputs.unreleased == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      TAG: ${{ needs.resolve.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: claude-reports
+          path: reports
+      - name: Publish reports only
+        run: |
+          set -euo pipefail
+          ASSETS="reports/dist/build-manifest.json
+          reports/work/extract-report.json
+          reports/work/native-abi.json
+          reports/work/adapt-report.json
+          reports/work/adapt-report.log
+          reports/work/embed-preload.json
+          reports/work/runtime.json
+          reports/work/embed-preload.log
+          reports/work/verify-graft.json
+          reports/work/revive-report.log
+          reports/work/tui-smoke.json
+          reports/work/tui-smoke.log
+          reports/work/bionic-ci.txt"
+          for f in $ASSETS; do
+            [ -f "$f" ] || { echo "missing $f"; exit 1; }
+            sz="$(stat -c%s "$f")"
+            [ "$sz" -le 1048576 ] || { echo "$f too big ($sz)"; exit 1; }
+          done
+          python3 claude-code-termux/.github/release_notes.py claude-notes.md \
+            --manifest reports/dist/build-manifest.json --tag "$VERSION" \
+            --commit "$GITHUB_SHA" --predecessor "-" --changelog /dev/null
+          gh release create "$TAG" --target "$GITHUB_SHA" \
+            --title "Claude Code $VERSION · Termux" --notes-file claude-notes.md $ASSETS
+          echo "released $TAG (reports only)"
