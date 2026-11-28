@@ -1,11 +1,12 @@
 import json
+import os
 import pathlib
 import re
 import shutil
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = pathlib.Path(__file__).resolve().parents[2]
+REPO = pathlib.Path(os.environ.get("OWN_REPO_ROOT", pathlib.Path(__file__).resolve().parents[2]))
 OWNER = "anyelolordmerab-maker/termux-native"
 EXPECTED_SHA = "a0b0f05dcf2812970335a8d4a3908b5103cf7154bda9699c7341142fe177eaa2"
 EXPECTED_SIZE = 350265968
