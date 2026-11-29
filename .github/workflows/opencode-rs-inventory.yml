@@ -1,0 +1,178 @@
+name: opencode-rs-inventory
+
+# Fase 0 del dossier de port a Rust: inventario del fuente real de OpenCode 2.4.1.
+# El código se clona SOLO en el runner. Se publican reportes de texto; nunca código fuente.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag upstream a inventariar"
+        type: string
+        default: "v2.4.1"
+        required: true
+      release:
+        description: "Publicar reportes en release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: opencode-rs-inventory-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Clone upstream (solo en runner)
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "${{ inputs.tag }}" \
+            https://github.com/anomalyco/opencode.git up
+          echo "commit=$(git -C up rev-parse HEAD)"
+
+      - name: Anexo A - inventory script
+        working-directory: up
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/report"
+          R="$GITHUB_WORKSPACE/report"
+          {
+            echo "# OpenCode ${{ inputs.tag }} inventory"
+            echo
+            echo "commit: $(git rev-parse HEAD)"
+            echo "tag: ${{ inputs.tag }}"
+            echo
+            echo "## packages y líneas TS/TSX"
+            for d in packages/*; do
+              [ -d "$d" ] || continue
+              n=$(find "$d" \( -name '*.ts' -o -name '*.tsx' \) -type f -print0 | xargs -0 cat 2>/dev/null | wc -l)
+              echo "$d $n"
+            done
+            echo
+            echo "## packages/opencode/src"
+            ls packages/opencode/src 2>/dev/null || true
+            echo
+            echo "## tool/"
+            ls packages/opencode/src/tool 2>/dev/null || true
+          } > "$R/annex-a.txt"
+          {
+            echo "## Bun APIs"
+            grep -rhoE 'Bun\.[a-zA-Z]+' packages/opencode/src 2>/dev/null | sort | uniq -c | sort -rn || true
+            echo
+            echo "## node: imports"
+            grep -rhoE 'from "node:[a-z/]+' packages/opencode/src 2>/dev/null | sort | uniq -c | sort -rn || true
+            echo
+            echo "## @ai-sdk"
+            grep -rl '@ai-sdk' packages 2>/dev/null | head -50 || true
+            echo
+            echo "## HttpApi endpoints"
+            grep -rnE 'HttpApiEndpoint|\.(get|post|put|patch|delete)\(' packages/opencode/src/server 2>/dev/null | wc -l || true
+            echo
+            echo "## sqliteTable"
+            grep -rln 'sqliteTable' packages 2>/dev/null || true
+            echo
+            echo "## migration dir"
+            ls packages/opencode/migration 2>/dev/null || true
+            echo
+            echo "## openapi.json"
+            ls -la packages/sdk/openapi.json 2>/dev/null || true
+            echo
+            echo "## LICENSE"
+            head -5 LICENSE 2>/dev/null || true
+          } > "$R/annex-b-grep.txt"
+          test -s "$R/annex-a.txt"
+
+      - name: Extract structured inventory
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess
+          root = pathlib.Path("up")
+          out = pathlib.Path("report")
+          data = {
+            "tag": "${{ inputs.tag }}",
+            "commit": subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip(),
+            "packages": {},
+            "endpoints": {},
+            "sqlite": [],
+            "ai_sdk": [],
+            "bun_apis": {},
+            "node_imports": {},
+            "openapi": None,
+            "license": None,
+          }
+          for d in sorted(root.glob("packages/*")):
+              if d.is_dir():
+                  n = subprocess.run(f"find {d} \\( -name '*.ts' -o -name '*.tsx' \\) -type f -print0 | xargs -0 cat 2>/dev/null | wc -l",
+                                     shell=True, capture_output=True, text=True).stdout.strip()
+                  data["packages"][d.name] = int(n or 0)
+          opi = root/"packages/sdk/openapi.json"
+          if opi.is_file():
+              o=json.loads(opi.read_text())
+              data["openapi"] = {"paths": len(o.get("paths",{})), "schemas": len(o.get("components",{}).get("schemas",{}))}
+              data["endpoints"] = sorted(o.get("paths",{}).keys())
+          lic = root/"LICENSE"
+          if lic.is_file(): data["license"] = "\n".join(lic.read_text().splitlines()[:5])
+          src = root/"packages/opencode/src"
+          for f in src.rglob("*"):
+              if f.is_file():
+                  try: s=f.read_text()
+                  except Exception: continue
+                  for m in re.findall(r'Bun\.([A-Za-z]+)', s):
+                      data["bun_apis"][m]=data["bun_apis"].get(m,0)+1
+                  for m in re.findall(r'from "node:([a-z/]+)', s):
+                      data["node_imports"][m]=data["node_imports"].get(m,0)+1
+                  if "@ai-sdk" in s: data["ai_sdk"].append(str(f.relative_to(root)))
+          for f in root.rglob("*"):
+              if f.is_file() and "sqliteTable" in f.read_text(errors="replace"):
+                  data["sqlite"].append(str(f.relative_to(root)))
+          (out/"inventory.json").write_text(json.dumps(data,indent=2))
+          print("packages",len(data["packages"]),"endpoints",len(data["endpoints"]),"sqlite",len(data["sqlite"]))
+          PY
+
+      - name: Write report
+        run: |
+          set -euo pipefail
+          {
+            echo "# OpenCode ${{ inputs.tag }} · Fase 0 (Rust port)"
+            echo
+            echo "Generado automáticamente desde el tag real. Ver inventory.json."
+            echo
+            echo '```json'
+            python3 -c "import json; d=json.load(open('report/inventory.json')); print(json.dumps({k:d[k] for k in ['tag','commit','openapi','license']},indent=2))"
+            echo '```'
+          } > report/report.md
+
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencode-rs-inventory
+          path: |
+            report/inventory.json
+            report/report.md
+            report/annex-a.txt
+            report/annex-b-grep.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish text-only release
+        if: inputs.release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="opencode-rs-inventory-${{ inputs.tag }}"
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --target "$GITHUB_SHA" \
+              --title "OpenCode ${{ inputs.tag }} · inventory para port Rust" \
+              --notes "Solo reportes: sin código fuente del upstream, sin binarios." \
+              report/inventory.json report/report.md report/annex-a.txt report/annex-b-grep.txt
