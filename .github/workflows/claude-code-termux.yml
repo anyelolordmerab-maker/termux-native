@@ -225,8 +225,8 @@ jobs:
             --commit "$GITHUB_SHA" --predecessor "-" --changelog /dev/null
           BIN_ASSETS=""
           if [ "$PUBLISH_BINARY" = true ]; then
-            BIN_ASSETS="package/claude-code-termux/out/claude-code-termux-2.1.332-aarch64.tar.zst
-            package/claude-code-termux/out/claude-code-termux-2.1.332-aarch64.tar.zst.sha256"
+            BIN_ASSETS="package/out/claude-code-termux-2.1.332-aarch64.tar.zst
+            package/out/claude-code-termux-2.1.332-aarch64.tar.zst.sha256"
             for f in $BIN_ASSETS; do
               [ -f "$f" ] || { echo "missing $f"; exit 1; }
             done
