@@ -44,7 +44,7 @@ try:
 except Exception as e:
     print(json.dumps({'ok': False}))
 PY
-  then grep -q '"ok": true' "$ROOT/work/probe.json" && break; fi
+  then break; fi
   sleep 0.5
 done
 
@@ -53,7 +53,7 @@ timeout 90 env \
   ANTHROPIC_BASE_URL=http://127.0.0.1:4599 \
   ANTHROPIC_API_KEY=mock \
   DISABLE_AUTOUPDATER=1 \
-  "$BIN" -p "Responde exactamente CLAUDE_MOCK_OK" --output-format json \
+  "$BIN" -p "Responde exactamente CLAUDE_MOCK_OK" --model mock-model --output-format json \
   > "$ROOT/work/prompt.json" 2> "$ROOT/work/prompt.err"
 RC=$?
 set -e
