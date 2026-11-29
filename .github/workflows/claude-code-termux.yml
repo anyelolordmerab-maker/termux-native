@@ -225,11 +225,9 @@ jobs:
             --commit "$GITHUB_SHA" --predecessor "-" --changelog /dev/null
           BIN_ASSETS=""
           if [ "$PUBLISH_BINARY" = true ]; then
-            BIN_ASSETS="package/out/claude-code-termux-2.1.332-aarch64.tar.zst
-            package/out/claude-code-termux-2.1.332-aarch64.tar.zst.sha256"
-            for f in $BIN_ASSETS; do
-              [ -f "$f" ] || { echo "missing $f"; exit 1; }
-            done
+            BIN_ASSETS="$(find package -type f \( -name '*.tar.zst' -o -name '*.sha256' \) | LC_ALL=C sort | tr '\n' ' ')"
+            [ -n "$BIN_ASSETS" ] || { echo "sin binario descargado"; exit 1; }
+            echo "binarios: $BIN_ASSETS"
           fi
           gh release create "$TAG" --target "$GITHUB_SHA" \
             --title "Claude Code $VERSION · Termux" --notes-file claude-notes.md $ASSETS $BIN_ASSETS
