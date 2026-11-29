@@ -1,6 +1,10 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Validación funcional nativa del binario ya compilado, dentro de Termux bionic.
 set -euo pipefail
+export PREFIX=/data/data/com.termux/files/usr
+export PATH="$PREFIX/bin:$PREFIX/bin/applets:$PATH"
+PYTHON="$(command -v python3 || command -v python)"
+[ -n "$PYTHON" ] || { echo "python no encontrado" >&2; exit 1; }
 BIN="${1:-dist/claude}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 [ -x "$BIN" ] || { echo "missing $BIN" >&2; exit 1; }
@@ -25,11 +29,11 @@ echo "== help =="
 grep -qiE 'Usage|Options|Commands' "$ROOT/work/help.txt"
 
 echo "== print with mock API =="
-python3 "$ROOT/.github/ci/mock_anthropic.py" 4599 > "$ROOT/work/mock.log" 2>&1 &
+"$PYTHON" "$ROOT/.github/ci/mock_anthropic.py" 4599 > "$ROOT/work/mock.log" 2>&1 &
 MOCK_PID=$!
 trap 'kill "$MOCK_PID" 2>/dev/null || true' EXIT
 for _ in $(seq 1 20); do
-  if python3 - "$ROOT/work/probe.json" <<'PY'
+  if "$PYTHON" - "$ROOT/work/probe.json" <<'PY'
 import json, urllib.request
 try:
     r=urllib.request.urlopen(urllib.request.Request(
