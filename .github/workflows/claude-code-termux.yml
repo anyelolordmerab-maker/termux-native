@@ -16,6 +16,28 @@ on:
         description: "Re-publicar una versión ya liberada"
         type: boolean
         default: false
+      publish_binary:
+        description: "Publicar binario en el release (solo repo privado)"
+        type: boolean
+        default: false
+
+  workflow_call:
+    inputs:
+      version:
+        description: "Versión de Claude Code, o latest"
+        type: string
+        default: "2.1.332"
+        required: false
+      recut:
+        description: "Re-publicar una versión ya liberada"
+        type: boolean
+        default: false
+        required: false
+      publish_binary:
+        description: "Publicar binario en el release (solo repo privado)"
+        type: boolean
+        default: false
+        required: false
 
 permissions:
   contents: read
@@ -161,6 +183,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.resolve.outputs.version }}
       TAG: ${{ needs.resolve.outputs.tag }}
+      PUBLISH_BINARY: ${{ inputs.publish_binary }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -169,6 +192,11 @@ jobs:
         with:
           name: claude-reports
           path: reports
+      - uses: actions/download-artifact@v4
+        if: inputs.publish_binary == true
+        with:
+          name: claude-code-termux-bin
+          path: package
       - name: Publish reports only
         run: |
           set -euo pipefail
@@ -193,6 +221,14 @@ jobs:
           python3 claude-code-termux/.github/release_notes.py claude-notes.md \
             --manifest reports/dist/build-manifest.json --tag "$VERSION" \
             --commit "$GITHUB_SHA" --predecessor "-" --changelog /dev/null
+          BIN_ASSETS=""
+          if [ "$PUBLISH_BINARY" = true ]; then
+            BIN_ASSETS="package/claude-code-termux/out/claude-code-termux-2.1.332-aarch64.tar.zst
+            package/claude-code-termux/out/claude-code-termux-2.1.332-aarch64.tar.zst.sha256"
+            for f in $BIN_ASSETS; do
+              [ -f "$f" ] || { echo "missing $f"; exit 1; }
+            done
+          fi
           gh release create "$TAG" --target "$GITHUB_SHA" \
-            --title "Claude Code $VERSION · Termux" --notes-file claude-notes.md $ASSETS
-          echo "released $TAG (reports only)"
+            --title "Claude Code $VERSION · Termux" --notes-file claude-notes.md $ASSETS $BIN_ASSETS
+          echo "released $TAG (binary=$PUBLISH_BINARY)"
