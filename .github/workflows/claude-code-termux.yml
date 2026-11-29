@@ -120,6 +120,16 @@ jobs:
           assert d["ci_acceptance"]["runtime_tests"] == "pass", d
           print(json.dumps(d, indent=2))
           PY
+      - name: Upload packaged binary (Actions artifact only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-code-termux-bin
+          path: |
+            claude-code-termux/out/claude-code-termux-2.1.332-aarch64.tar.zst
+            claude-code-termux/out/claude-code-termux-2.1.332-aarch64.tar.zst.sha256
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload reports (NO binary)
         uses: actions/upload-artifact@v4
         with:
