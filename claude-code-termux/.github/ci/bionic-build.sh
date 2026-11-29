@@ -80,3 +80,13 @@ PY
 
 printf 'bionic-build: OK: Claude Code %s executed and rendered in Termux Bionic\n' \
   "$ACTUAL_VERSION"
+
+# Functional validation: version, help, and a real prompt against an API mock.
+bash .github/ci/functional_check.sh dist/claude
+
+# Package the prebuilt binary (no loose dependencies) for GitHub Actions artifact.
+mkdir -p out
+tar --zstd -cf out/claude-code-termux-2.1.332-aarch64.tar.zst -C dist claude
+( cd out && sha256sum claude-code-termux-2.1.332-aarch64.tar.zst > claude-code-termux-2.1.332-aarch64.tar.zst.sha256 )
+( cd out && sha256sum -c claude-code-termux-2.1.332-aarch64.tar.zst.sha256 )
+ls -lh out/
