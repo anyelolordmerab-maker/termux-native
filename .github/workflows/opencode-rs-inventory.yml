@@ -71,6 +71,12 @@ jobs:
             ls packages/tui/src 2>/dev/null || true
           } > "$R/annex-a.txt"
           {
+            echo "## Effect HttpApi routes"
+            grep -rhoE 'HttpApiEndpoint\("[A-Za-z]+", "[^"]+"' packages/core/src packages/server/src 2>/dev/null | sort -u | head -100 || true
+            echo
+            echo "## server route files"
+            find packages/core/src packages/server/src -type f \( -name '*.ts' -o -name '*.tsx' \) 2>/dev/null | grep -iE 'route|server|api' | head -80 || true
+            echo
             echo "## Bun APIs"
             grep -rhoE 'Bun\.[a-zA-Z]+' packages/{core,cli,server,tui}/src 2>/dev/null | sort | uniq -c | sort -rn || true
             echo
@@ -112,6 +118,7 @@ jobs:
             "sqlite": [],
             "ai_sdk": [],
             "bun_apis": {},
+            "effect_routes": [],
             "node_imports": {},
             "openapi": None,
             "license": None,
@@ -141,6 +148,8 @@ jobs:
           for f in root.rglob("*"):
               if f.is_file() and "sqliteTable" in f.read_text(errors="replace"):
                   data["sqlite"].append(str(f.relative_to(root)))
+          routes = root/"packages/core/src"
+          data["effect_routes"] = sorted(set(re.findall(r'HttpApiEndpoint\("([A-Za-z]+)",\s*"([^"]+)"', "\n".join(f.read_text(errors="replace") for f in routes.rglob("*.ts") if f.is_file()))))
           (out/"inventory.json").write_text(json.dumps(data,indent=2))
           print("packages",len(data["packages"]),"endpoints",len(data["endpoints"]),"sqlite",len(data["sqlite"]))
           PY
