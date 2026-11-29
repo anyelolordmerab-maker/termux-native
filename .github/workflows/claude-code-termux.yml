@@ -105,19 +105,24 @@ jobs:
         run: |
           set -euo pipefail
           sudo chmod -R a+rwX "$GITHUB_WORKSPACE"
+          cat > "$RUNNER_TEMP/package.sh" <<'SCRIPT'
+          #!/data/data/com.termux/files/usr/bin/bash
+          set -euo pipefail
+          cd /data/data/com.termux/files/home/claude-code-termux
+          bash .github/ci/functional_check.sh dist/claude
+          mkdir -p out
+          tar --zstd -cf out/claude-code-termux-2.1.332-aarch64.tar.zst -C dist claude
+          ( cd out && sha256sum claude-code-termux-2.1.332-aarch64.tar.zst > claude-code-termux-2.1.332-aarch64.tar.zst.sha256 )
+          ( cd out && sha256sum -c claude-code-termux-2.1.332-aarch64.tar.zst.sha256 )
+          ls -lh out/
+          SCRIPT
+          chmod +x "$RUNNER_TEMP/package.sh"
           docker run --rm --privileged \
             -v "$GITHUB_WORKSPACE/claude-code-termux:/data/data/com.termux/files/home/claude-code-termux" \
+            -v "$RUNNER_TEMP/package.sh:/package.sh:ro" \
             -w /data/data/com.termux/files/home/claude-code-termux \
             "$TERMUX_DOCKER_IMAGE" \
-            bash -c '
-              set -euo pipefail
-              bash .github/ci/functional_check.sh dist/claude
-              mkdir -p out
-              tar --zstd -cf out/claude-code-termux-2.1.332-aarch64.tar.zst -C dist claude
-              ( cd out && sha256sum claude-code-termux-2.1.332-aarch64.tar.zst > claude-code-termux-2.1.332-aarch64.tar.zst.sha256 )
-              ( cd out && sha256sum -c claude-code-termux-2.1.332-aarch64.tar.zst.sha256 )
-              ls -lh out/
-            '
+            /package.sh
       - name: Upload packaged binary (Actions artifact only)
         uses: actions/upload-artifact@v4
         with:
