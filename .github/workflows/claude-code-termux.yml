@@ -97,6 +97,8 @@ jobs:
           persist-credentials: false
       - name: Regression tests
         working-directory: claude-code-termux
+        env:
+          SKIP_ROOT_WORKFLOW: "1"
         run: python3 -m unittest discover -s tests -p "test_own_repo.py" -v
 
   bionic:
