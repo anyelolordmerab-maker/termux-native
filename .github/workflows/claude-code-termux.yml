@@ -117,6 +117,7 @@ jobs:
           ls -lh out/
           SCRIPT
           chmod +x "$RUNNER_TEMP/package.sh"
+          chmod 755 "$RUNNER_TEMP"
           docker run --rm --privileged \
             -v "$GITHUB_WORKSPACE/claude-code-termux:/data/data/com.termux/files/home/claude-code-termux" \
             -v "$RUNNER_TEMP/package.sh:/package.sh:ro" \
