@@ -58,24 +58,30 @@ jobs:
               echo "$d $n"
             done
             echo
-            echo "## packages/opencode/src"
-            ls packages/opencode/src 2>/dev/null || true
+            echo "## core src"
+            ls packages/core/src 2>/dev/null || true
             echo
-            echo "## tool/"
-            ls packages/opencode/src/tool 2>/dev/null || true
+            echo "## cli src"
+            ls packages/cli/src 2>/dev/null || true
+            echo
+            echo "## server src"
+            ls packages/server/src 2>/dev/null || true
+            echo
+            echo "## tui src"
+            ls packages/tui/src 2>/dev/null || true
           } > "$R/annex-a.txt"
           {
             echo "## Bun APIs"
-            grep -rhoE 'Bun\.[a-zA-Z]+' packages/opencode/src 2>/dev/null | sort | uniq -c | sort -rn || true
+            grep -rhoE 'Bun\.[a-zA-Z]+' packages/{core,cli,server,tui}/src 2>/dev/null | sort | uniq -c | sort -rn || true
             echo
             echo "## node: imports"
-            grep -rhoE 'from "node:[a-z/]+' packages/opencode/src 2>/dev/null | sort | uniq -c | sort -rn || true
+            grep -rhoE 'from "node:[a-z/]+' packages/{core,cli,server,tui}/src 2>/dev/null | sort | uniq -c | sort -rn || true
             echo
             echo "## @ai-sdk"
             grep -rl '@ai-sdk' packages 2>/dev/null | head -50 || true
             echo
             echo "## HttpApi endpoints"
-            grep -rnE 'HttpApiEndpoint|\.(get|post|put|patch|delete)\(' packages/opencode/src/server 2>/dev/null | wc -l || true
+            grep -rnE 'HttpApiEndpoint|\.(get|post|put|patch|delete)\(' packages/{core,server}/src 2>/dev/null | wc -l || true
             echo
             echo "## sqliteTable"
             grep -rln 'sqliteTable' packages 2>/dev/null || true
@@ -115,15 +121,15 @@ jobs:
                   n = subprocess.run(f"find {d} \\( -name '*.ts' -o -name '*.tsx' \\) -type f -print0 | xargs -0 cat 2>/dev/null | wc -l",
                                      shell=True, capture_output=True, text=True).stdout.strip()
                   data["packages"][d.name] = int(n or 0)
-          opi = root/"packages/sdk/openapi.json"
-          if opi.is_file():
+          opi = next(root.rglob("openapi.json"), None)
+          if opi and opi.is_file():
               o=json.loads(opi.read_text())
-              data["openapi"] = {"paths": len(o.get("paths",{})), "schemas": len(o.get("components",{}).get("schemas",{}))}
+              data["openapi"] = {"file": str(opi.relative_to(root)), "paths": len(o.get("paths",{})), "schemas": len(o.get("components",{}).get("schemas",{}))}
               data["endpoints"] = sorted(o.get("paths",{}).keys())
           lic = root/"LICENSE"
           if lic.is_file(): data["license"] = "\n".join(lic.read_text().splitlines()[:5])
-          src = root/"packages/opencode/src"
-          for f in src.rglob("*"):
+          srcs = [root/"packages/core/src", root/"packages/cli/src", root/"packages/server/src", root/"packages/tui/src"]
+          for f in (f for s in srcs if s.exists() for f in s.rglob("*")):
               if f.is_file():
                   try: s=f.read_text()
                   except Exception: continue
