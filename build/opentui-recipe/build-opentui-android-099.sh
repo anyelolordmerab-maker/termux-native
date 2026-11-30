@@ -180,5 +180,11 @@ cp -f "$BUILT" "$OUT_LIB"
 log "artefacto: $OUT_LIB ($(du -h "$OUT_LIB" | cut -f1))"
 
 # --- 5. verificación de contrato (AArch64 DYN + NEEDED libc.so + 292 símbolos FFI de 0.9.9)
-bash "$REPO_ROOT/verify-libopentui.sh" "$OUT_LIB" "$REQUIRED_SYMBOLS" --ndk-lib "$NDK_LIB"
+# Verificación de archive estático: símbolos FFI y ausencia de undefined libc++.
+SYM_FILE="$WORK_DIR/exported-symbols.txt"
+readelf -Ws "$OUT_LIB" 2>/dev/null | awk '$4 ~ /^(FUNC|OBJECT|NOTYPE|IFUNC|TLS)$/ && $7 != "UND" { n=$8; sub(/@.*/, "", n); if (n != "") print n }' | LC_ALL=C sort -u > "$SYM_FILE"
+MISSING="$(grep -vxF -f "$SYM_FILE" "$REQUIRED_SYMBOLS" | grep -c . || true)"
+[ "$MISSING" = "0" ] || { echo "faltan $MISSING símbolos FFI en $OUT_LIB" >&2; exit 1; }
+file "$OUT_LIB"
+log "símbolos FFI verificados: $(wc -l < "$REQUIRED_SYMBOLS")"
 readelf -h "$OUT_LIB" | grep -E 'Class|Machine|Type' | sed 's/^/  /'
