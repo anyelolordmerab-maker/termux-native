@@ -277,7 +277,7 @@ jobs:
           set -euo pipefail
           cd work
           ./opencode-embedded --version 2>&1 | tee version.log
-          grep -q '2\.4\.1' version.log
+          grep -q '2\.4\.3' version.log
           ./opencode-embedded --help 2>&1 | tee help.log
           grep -qi 'serve' help.log
 
