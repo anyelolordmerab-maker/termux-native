@@ -141,6 +141,7 @@ fi
 # --- 3.5 parche del build.zig: los translate-c necesitan los headers del NDK
 # (si no, 'pthread.h'/'math.h' not found; ver ci/patch-opentui-android-translate-c.py)
 python3 "$PATCH_SCRIPT" "$NATIVE_DIR/build.zig"
+python3 "$REPO_ROOT/patch-099-bundle.py" "$NATIVE_DIR/scripts/bundle-libcxx.zig"
 "$ZIG_BIN" ast-check "$NATIVE_DIR/build.zig"
 NDK_INCLUDE="$SYSROOT/usr/include"
 NDK_ARCH_INCLUDE="$SYSROOT/usr/include/$ANDROID_TRIPLE"
@@ -165,7 +166,7 @@ log "zig build (release, target $OPENTUI_TARGET)"
     -Dndk-arch-include="$NDK_ARCH_INCLUDE" \
     -Dndk-lib="$NDK_LIB" \
     -Dbionic-compat-c="$REPO_ROOT/bionic-compat.c" \
-    --libc "$LIBC_FILE" \
+    --libc "$LIBC_FILE" -Dlibc-file="$LIBC_FILE" \
     --prefix "$PREFIX" \
     --cache-dir "$ZIG_LOCAL_CACHE_DIR" )
 

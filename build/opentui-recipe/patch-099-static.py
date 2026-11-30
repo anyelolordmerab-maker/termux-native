@@ -2,7 +2,7 @@ import sys
 import shutil
 
 if len(sys.argv) != 2:
-    sys.exit("usage: patch-094-v2.py <packages/native/build.zig>")
+    sys.exit("usage: patch-099-static-final.py <build.zig>")
 
 p = sys.argv[1]
 shutil.copy(p, p + ".bak")
@@ -13,7 +13,7 @@ orig = s
 def sub(old, new, label):
     global s
     if old not in s:
-        sys.exit(f"anchor missing: {label}")
+        sys.exit("anchor missing: " + label)
     s = s.replace(old, new, 1)
 
 
@@ -25,23 +25,24 @@ helper = '''fn addAndroidNdkIncludes(step: *std.Build.Step.TranslateC) void {
 }
 
 '''
-
+anchor = 'fn addTranslatedCImports('
 if 'fn addAndroidNdkIncludes' not in s:
-    sub('fn addTranslatedCImports(', helper + 'fn addTranslatedCImports(', 'addTranslatedCImports')
+    sub(anchor, helper + anchor, 'addTranslatedCImports')
 
 build_marker = 'pub fn build(b: *std.Build) void {'
 globals_decl = '''var android_ndk_include: ?[]const u8 = null;
 var android_ndk_arch_include: ?[]const u8 = null;
 var android_ndk_lib: ?[]const u8 = null;
 var android_bionic_compat: ?[]const u8 = null;
+var android_libc_file: ?[]const u8 = null;
 
 '''
 build_opts = '''pub fn build(b: *std.Build) void {
     android_ndk_include = b.option([]const u8, "ndk-include", "NDK sysroot usr/include");
     android_ndk_arch_include = b.option([]const u8, "ndk-arch-include", "NDK sysroot usr/include/aarch64-linux-android");
     android_ndk_lib = b.option([]const u8, "ndk-lib", "NDK sysroot usr/lib/aarch64-linux-android");
-    android_bionic_compat = b.option([]const u8, "bionic-compat-c", "bionic-compat.c");'''
-
+    android_bionic_compat = b.option([]const u8, "bionic-compat-c", "bionic-compat.c");
+    android_libc_file = b.option([]const u8, "libc-file", "Zig libc file");'''
 if 'var android_ndk_include' not in s:
     sub(build_marker, globals_decl + build_opts, 'build options')
 
@@ -81,11 +82,10 @@ sub('''        .linux => {
         },''',
     'android link branch')
 
-sub('if (lib.isStaticLibrary() and (windows or target.result.os.tag == .linux)) {',
-    'if (lib.isStaticLibrary() and (windows or (target.result.os.tag == .linux and target.result.abi != .android))) {',
-    'static bundle android')
-
-
+# Android static library must be built and bundled with Zig libc++
+sub('run.addArgs(&.{ b.graph.zig_exe, zig_target, @tagName(optimize) });',
+    'run.addArgs(&.{ b.graph.zig_exe, zig_target, @tagName(optimize), android_libc_file orelse "" });',
+    'bundle pass libc')
 
 if s == orig:
     sys.exit("nothing changed")
