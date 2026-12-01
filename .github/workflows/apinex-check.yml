@@ -65,8 +65,9 @@ jobs:
           opencode models 2>/dev/null | grep -i apinex | head -20 || true
           set +e
           opencode run --model apinex/free/claude-sonnet-4.6 --format json --auto --archived \
-            "Responde exactamente APINEX_OK y nada más" > /data/data/com.termux/files/usr/tmp/apinex-check.out 2>&1
+            "Responde exactamente APINEX_OK y nada más" > "$RUNNER_TEMP/apinex-check.out" 2>&1
           RC=$?
           set -e
           echo "rc=$RC"
-          grep -q 'APINEX_OK' /data/data/com.termux/files/usr/tmp/apinex-check.out
+          cat "$RUNNER_TEMP/apinex-check.out"
+          grep -q 'APINEX_OK' "$RUNNER_TEMP/apinex-check.out"
