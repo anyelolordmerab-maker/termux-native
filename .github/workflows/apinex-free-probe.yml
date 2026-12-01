@@ -1,0 +1,134 @@
+name: apinex-free-probe
+
+# Prueba TODOS los modelos free/* de Apinex con la key real.
+# Marca cuáles responden sin 402 de suscripción; no muestra la key.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      APINEX_API_KEY: ${{ secrets.APINEX_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install OpenCode CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/opencode.tar.gz \
+            https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-linux-x64.tar.gz
+          mkdir -p /tmp/opencode
+          tar -xzf /tmp/opencode.tar.gz -C /tmp/opencode
+          BIN="$(find /tmp/opencode -type f -name opencode | head -1)"
+          test -n "$BIN"
+          sudo install -m 755 "$BIN" /usr/local/bin/opencode
+          opencode --version | grep -q '2.4.3'
+
+      - name: Configure apinex provider
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/opencode"
+          python3 - <<'PY'
+          import json, os, pathlib
+          ids = """
+          claude-opus-4.6
+          claude-sonnet-4.6
+          deepseek-v4-flash-0731
+          deepseek-v4-pro-0813
+          deepseek-v4.1-flash
+          gemini-3.1-pro
+          gemini-3.8-flash
+          gemini-4-hydrogen
+          glm-5.3
+          glm-5.3-flash
+          glm-5.3-flashx
+          gpt-6-luna
+          hy4
+          hy4-flash
+          jev-1.13
+          kimi-k2.8
+          kimi-k3
+          mimo-v2.6-flash
+          mimo-v2.6-pro
+          minimax-m3
+          minimax-m3.1-flash
+          muse-spark-1.3
+          qwen-3.8-max
+          """.split()
+          models = {"free/"+m: {
+            "name": "free/"+m,
+            "type": "chat",
+            "limit": {"context": 1000000, "output": 65536},
+            "cost": {"input": 0, "output": 0},
+            "capabilities": {"tools": True, "input": ["text"], "output": ["text"]},
+          } for m in ids}
+          cfg = {"providers": {"apinex": {
+            "name": "APInex",
+            "package": "@opencode/ai/providers/openai-compatible",
+            "settings": {"apiKey": os.environ["APINEX_API_KEY"], "baseURL": "https://api.apinex.bond/v1"},
+            "models": models,
+          }}}
+          (pathlib.Path(os.environ["HOME"])/".config/opencode/opencode.jsonc").write_text(json.dumps(cfg))
+          print("configured", len(models), "models; key no mostrada")
+          PY
+
+      - name: Probe models
+        run: |
+          set -uo pipefail
+          OUT="$GITHUB_WORKSPACE/apinex-free-status.json"
+          : > "$OUT"
+          echo '{"results":[' > "$OUT"
+          FIRST=1
+          for M in $(python3 -c "import json,os; print(' '.join(json.load(open(os.environ['HOME']+'/.config/opencode/opencode.jsonc'))['providers']['apinex']['models'].keys()))"); do
+            OUT_TMP="$RUNNER_TEMP/probe.out"
+            set +e
+            timeout 45 opencode run --model "apinex/$M" --format json --auto --archived \
+              "Responde exactamente APINEX_OK y nada más" > "$OUT_TMP" 2>&1
+            RC=$?
+            set -e
+            OK=0; SUB=0; QUOTA=0; OTHER=0
+            grep -q 'APINEX_OK' "$OUT_TMP" && OK=1
+            grep -qi 'only with a subscription\|status.:402\|billing_error' "$OUT_TMP" && SUB=1
+            grep -qi 'rate.limit\|quota' "$OUT_TMP" && QUOTA=1
+            [ "$OK$SUB$QUOTA" = "000" ] && OTHER=1
+            printf '%s\n' "model=$M rc=$RC ok=$OK subscription=$SUB quota=$QUOTA other=$OTHER"
+            python3 - "$OUT" "$FIRST" "$M" "$RC" "$OK" "$SUB" "$QUOTA" "$OTHER" <<'PY'
+          import json,sys
+          out,first,model,rc,ok,sub,quota,other=sys.argv[1:9]
+          row={"model":model,"rc":int(rc),"ok":int(ok),"subscription":int(sub),"quota":int(quota),"other":int(other)}
+          s=open(out).read().rstrip()
+          if s.endswith('['): open(out,'w').write(s+json.dumps(row))
+          else: open(out,'w').write(s+','+json.dumps(row))
+          PY
+            FIRST=0
+          done
+          echo ']}' >> "$OUT"
+          python3 - "$OUT" <<'PY'
+          import json,sys
+          d=json.load(open(sys.argv[1]))
+          free=[r['model'] for r in d['results'] if r['ok']==1]
+          print('FREE_WORKING',len(free))
+          print(' '.join(free))
+          open('apinex-free-working.json','w').write(json.dumps(free,indent=2))
+          PY
+
+      - name: Commit status
+        run: |
+          set -euo pipefail
+          git config user.name dev
+          git config user.email dev@local
+          git add apinex-free-status.json apinex-free-working.json
+          if git diff --cached --quiet; then echo CLEAN; else git commit -q -m "inspect: modelos Apinex free reales" && git push origin HEAD:main; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apinex-free-status
+          path: |
+            apinex-free-status.json
+            apinex-free-working.json
+          if-no-files-found: error
