@@ -1,0 +1,72 @@
+name: apinex-check
+
+# Prueba real de la key Apinex y modelos free con herramientas, sin build nativo.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      APINEX_API_KEY: ${{ secrets.APINEX_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install OpenCode CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/opencode.tar.gz \
+            https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-linux-x64.tar.gz
+          mkdir -p /tmp/opencode
+          tar -xzf /tmp/opencode.tar.gz -C /tmp/opencode
+          BIN="$(find /tmp/opencode -type f -name opencode | head -1)"
+          test -n "$BIN"
+          sudo install -m 755 "$BIN" /usr/local/bin/opencode
+          opencode --version | grep -q '2.4.3'
+
+      - name: Configure apinex provider
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/opencode"
+          python3 - <<'PY'
+          import json, os, pathlib
+          models = {}
+          for mid in [
+            "free/claude-opus-4.6", "free/claude-sonnet-4.6",
+            "free/deepseek-v4-flash-0731", "free/deepseek-v4.1-flash",
+            "free/glm-5.3-flash", "free/kimi-k3", "free/hy4-flash",
+            "free/mimo-v2.6-flash", "free/minimax-m3",
+          ]:
+              models[mid] = {
+                "name": mid,
+                "type": "chat",
+                "limit": {"context": 1000000, "output": 65536},
+                "cost": {"input": 0, "output": 0},
+                "capabilities": {"tools": True, "input": ["text"], "output": ["text"]},
+              }
+          cfg = {"providers": {"apinex": {
+            "name": "APInex",
+            "package": "@opencode/ai/providers/openai-compatible",
+            "settings": {"apiKey": os.environ["APINEX_API_KEY"], "baseURL": "https://api.apinex.bond/v1"},
+            "models": models,
+          }}}
+          (pathlib.Path(os.environ["HOME"])/".config/opencode/opencode.jsonc").write_text(json.dumps(cfg))
+          print("config escrita; key no mostrada")
+          PY
+
+      - name: Test free model with tools
+        run: |
+          set -euo pipefail
+          export HOME="$HOME"
+          opencode models 2>/dev/null | grep -i apinex | head -20 || true
+          set +e
+          opencode run --model apinex/free/claude-sonnet-4.6 --format json --auto --archived \
+            "Responde exactamente APINEX_OK y nada más" > /data/data/com.termux/files/usr/tmp/apinex-check.out 2>&1
+          RC=$?
+          set -e
+          echo "rc=$RC"
+          grep -q 'APINEX_OK' /data/data/com.termux/files/usr/tmp/apinex-check.out
