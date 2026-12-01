@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      APINEX_API_KEY: ${{ secrets.APINEX_API_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -73,9 +73,27 @@ jobs:
           mkdir -p "$HOME/.config/opencode"
           python3 - <<'PY'
           import json, os, pathlib
-          p = pathlib.Path(os.environ["HOME"])/".config/opencode/auth.json"
-          p.write_text(json.dumps({"opencode": {"type": "api", "key": os.environ["OPENCODE_API_KEY"]}}))
-          print("auth.json escrito; key no mostrada")
+          models = {}
+          for mid in [
+            "free/deepseek-v4-flash-0731", "free/deepseek-v4-pro-0813",
+            "free/deepseek-v4.1-flash", "free/gemini-4-hydrogen",
+            "free/glm-5.3", "free/glm-5.3-flash", "free/glm-5.3-flashx",
+            "free/gpt-6-luna", "free/minimax-m3.1-flash", "free/qwen-3.8-max",
+          ]:
+              models[mid] = {
+                "name": mid, "type": "chat",
+                "limit": {"context": 1000000, "output": 65536},
+                "cost": {"input": 0, "output": 0},
+                "capabilities": {"tools": True, "input": ["text"], "output": ["text"]},
+              }
+          cfg = {"providers": {"apinex": {
+            "name": "APInex",
+            "package": "@opencode/ai/providers/openai-compatible",
+            "settings": {"apiKey": os.environ["APINEX_API_KEY"], "baseURL": "https://api.apinex.bond/v1"},
+            "models": models,
+          }}}
+          (pathlib.Path(os.environ["HOME"])/".config/opencode/opencode.jsonc").write_text(json.dumps(cfg))
+          print("config Apinex escrita; key no mostrada")
           PY
 
       - name: Create rotating OpenCode agent wrapper
@@ -87,19 +105,16 @@ jobs:
           # rust-anything agent: reads prompt on stdin, rotates free OpenCode Zen models.
           set -euo pipefail
           MODELS=(
-            "opencode/hy4-flash-free"
-            "opencode/nemotron-3.5-super-vl-free"
-            "opencode/beam-free"
-            "opencode/tidepool-alpha-free"
-            "opencode/longcat-2.5-preview-free"
-            "opencode/deepseek-v4.1-flash-free"
-            "opencode/glm-5.3-flash-free"
-            "opencode/mimo-v2.6-flash-free"
-            "opencode/nemotron-3.5-lightning-free"
-            "opencode/flint-40b-free"
-            "opencode/iceman-free"
-            "opencode/step-3.7-flash-free"
-            "opencode/big-pickle"
+            "apinex/free/deepseek-v4-flash-0731"
+            "apinex/free/deepseek-v4-pro-0813"
+            "apinex/free/deepseek-v4.1-flash"
+            "apinex/free/gemini-4-hydrogen"
+            "apinex/free/glm-5.3"
+            "apinex/free/glm-5.3-flash"
+            "apinex/free/glm-5.3-flashx"
+            "apinex/free/gpt-6-luna"
+            "apinex/free/minimax-m3.1-flash"
+            "apinex/free/qwen-3.8-max"
           )
           CTR="${RUNNER_TEMP:-/tmp}/opencode-model-rot"
           mkdir -p "$(dirname "$CTR")"
@@ -127,7 +142,7 @@ jobs:
           EOF
           chmod +x scripts/ci/opencode-agent.sh
           bash -n scripts/ci/opencode-agent.sh
-          echo '{"agent":"scripts/ci/opencode-agent.sh","rotation":"opencode-free-models"}' > report-agent.json
+          echo '{"agent":"scripts/ci/opencode-agent.sh","rotation":"apinex-verified-free-models"}' > report-agent.json
 
       - name: Fetch upstream for behavior recording
         run: |
