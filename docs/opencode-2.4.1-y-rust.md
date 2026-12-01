@@ -18,3 +18,7 @@ El MD de Sonnet 5.5 es útil pero está desactualizado: en `v2.4.1` no existen `
 1. Fase A: compilar `opencode-native` (cli-rs) para `aarch64-linux-android24` con `libopentui.a` 0.9.7.
 2. Fase B: servidor Rust mínimo (HTTP + DB + protocol) con paridad creciente.
 3. Fase C: single-binary con cli+tui+server y release `.tar.zst`+`.sha256`.
+
+## Roadmap del servidor Rust
+Generado en GitHub: `https://github.com/anyelolordmerab-maker/opencode-rs-termux/blob/main/rust/SERVER-ROADMAP.md`.
+Inventario: 5709 funciones / 190 endpoints / olas 0-7 con gates de replay y lift final.
