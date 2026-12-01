@@ -1,0 +1,193 @@
+name: rust-translate
+
+# Traducción asistida real: rust-anything CLI + OpenCode Zen con rotación de modelos gratis.
+# No compila el binario nativo Termux; solo analiza, porta unidades y registra reportes.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag upstream de OpenCode"
+        type: string
+        default: "v2.4.3"
+        required: true
+      rounds:
+        description: "Rounds de rust-anything go"
+        type: string
+        default: "2"
+        required: true
+      count:
+        description: "Unidades a procesar"
+        type: string
+        default: "10"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rust-translate-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  translate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust + tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq unzip curl python3
+          rustup component add rustfmt clippy
+          cargo install rust-anything --locked
+          rust-anything --version
+
+      - name: Install Bun
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/bun.zip \
+            https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64.zip
+          unzip -q -o /tmp/bun.zip -d /tmp/bun
+          sudo cp /tmp/bun/bun-linux-x64/bun /usr/local/bin/bun
+          bun --version | grep -q '1.4.5'
+
+      - name: Install OpenCode CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/opencode.tar.gz \
+            "https://github.com/anomalyco/opencode/releases/download/${{ inputs.version }}/opencode-linux-x64.tar.gz"
+          mkdir -p /tmp/opencode
+          tar -xzf /tmp/opencode.tar.gz -C /tmp/opencode
+          BIN="$(find /tmp/opencode -type f -name opencode | head -1)"
+          test -n "$BIN"
+          sudo install -m 755 "$BIN" /usr/local/bin/opencode
+          opencode --version | grep -q '${{ inputs.version }}'
+
+      - name: Configure OpenCode auth from secret
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/opencode"
+          python3 - <<'PY'
+          import json, os, pathlib
+          p = pathlib.Path(os.environ["HOME"])/".config/opencode/auth.json"
+          p.write_text(json.dumps({"opencode": {"type": "api", "key": os.environ["OPENCODE_API_KEY"]}}))
+          print("auth.json escrito; key no mostrada")
+          PY
+
+      - name: Create rotating OpenCode agent wrapper
+        run: |
+          set -euo pipefail
+          mkdir -p scripts/ci
+          cat > scripts/ci/opencode-agent.sh <<'EOF'
+          #!/usr/bin/env bash
+          # rust-anything agent: reads prompt on stdin, rotates free OpenCode Zen models.
+          set -euo pipefail
+          MODELS=(
+            "opencode/hy4-flash-free"
+            "opencode/nemotron-3.5-super-vl-free"
+            "opencode/beam-free"
+            "opencode/tidepool-alpha-free"
+            "opencode/longcat-2.5-preview-free"
+            "opencode/deepseek-v4.1-flash-free"
+            "opencode/glm-5.3-flash-free"
+            "opencode/mimo-v2.6-flash-free"
+            "opencode/nemotron-3.5-lightning-free"
+            "opencode/flint-40b-free"
+            "opencode/iceman-free"
+            "opencode/step-3.7-flash-free"
+            "opencode/big-pickle"
+          )
+          CTR="${RUNNER_TEMP:-/tmp}/opencode-model-rot"
+          mkdir -p "$(dirname "$CTR")"
+          I=0
+          [ -f "$CTR" ] && I="$(cat "$CTR")"
+          MODEL="${MODELS[$((I % ${#MODELS[@]}))]}"
+          echo $((I + 1)) > "$CTR"
+          echo "agent_model=$MODEL" >&2
+          PROMPT="$(cat)"
+          opencode run --model "$MODEL" --format json --auto --archived "$PROMPT" 2>/dev/null \
+            | python3 -c '
+          import json,sys
+          for line in sys.stdin:
+              s=line.strip()
+              if not s: continue
+              try: d=json.loads(s)
+              except Exception: print(s); continue
+              t=d.get("text") or d.get("content") or d.get("message")
+              if isinstance(t,str): print(t)
+              elif isinstance(t,list):
+                  for p in t:
+                      if isinstance(p,dict) and p.get("type")=="text":
+                          print(p.get("text",""))
+          '
+          EOF
+          chmod +x scripts/ci/opencode-agent.sh
+          bash -n scripts/ci/opencode-agent.sh
+          echo '{"agent":"scripts/ci/opencode-agent.sh","rotation":"opencode-free-models"}' > report-agent.json
+
+      - name: Fetch upstream for behavior recording
+        run: |
+          set -euo pipefail
+          rm -rf up
+          git clone --depth 1 --branch "${{ inputs.version }}" \
+            https://github.com/anomalyco/opencode.git up
+          cd up
+          bun install --os="*" --cpu="*" --libc="*"
+
+      - name: Record original server behavior
+        env:
+          OPENCODE_SERVER_PASSWORD: ci
+        run: |
+          set -euo pipefail
+          mkdir -p reports work/home work/tmp
+          export HOME="$PWD/work/home"
+          export XDG_DATA_HOME="$HOME/.local/share"
+          export XDG_CACHE_HOME="$HOME/.cache"
+          export XDG_CONFIG_HOME="$HOME/.config"
+          export XDG_STATE_HOME="$HOME/.local/state"
+          export TMPDIR="$PWD/work/tmp"
+          cd up
+          rust-anything app record --http --port 4099 reports -- \
+            bun run packages/cli/src/index.ts serve --hostname 127.0.0.1 --port 4099
+
+      - name: Analyze + translate with rust-anything go
+        run: |
+          set -euo pipefail
+          rust-anything analyze . --whole-app --lang ts -o rust/PLAN.md
+          rust-anything map . --write
+          rust-anything go . \
+            --agent scripts/ci/opencode-agent.sh \
+            --rounds "${{ inputs.rounds }}" \
+            --count "${{ inputs.count }}" \
+            --lang ts \
+            -- reports
+
+      - name: Commit translation results
+        run: |
+          set -euo pipefail
+          git config user.name dev
+          git config user.email dev@local
+          git add rust reports report-agent.json
+          if git diff --cached --quiet; then
+            echo TRANSLATION_CLEAN
+          else
+            git commit -q -m "rust: traducción asistida v${{ inputs.version }} (rotación Zen)"
+            git push origin HEAD:main
+            echo TRANSLATION_COMMITTED
+          fi
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-translate-${{ inputs.version }}
+          path: |
+            rust/PLAN.md
+            reports/
+            report-agent.json
+          if-no-files-found: warn
+          retention-days: 30
